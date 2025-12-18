@@ -16,7 +16,10 @@ import {
   MapPin,
   Calendar,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  CreditCard,
+  ExternalLink,
+  Copy
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -40,6 +43,8 @@ import { transformOrders, handleSupabaseError } from '@/lib/supabase-helpers'
 import type { OrderWithItems, SupabaseOrderItem } from '@/lib/types'
 import type { Order } from '@/lib/supabase'
 import type { ComponentType } from 'react'
+import { CreatePaymentLinkButton } from '@/components/stripe/CreatePaymentLinkButton'
+import { toast } from 'react-hot-toast'
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<OrderWithItems[]>([])
@@ -243,6 +248,17 @@ export default function OrdersPage() {
     const [isProductsOpen, setIsProductsOpen] = useState(true)
     const timeline = getOrderTimeline(order)
 
+    const copyPaymentLink = async () => {
+      if (order.payment_link) {
+        try {
+          await navigator.clipboard.writeText(order.payment_link)
+          toast.success('Lien de paiement copié')
+        } catch (error) {
+          toast.error('Erreur lors de la copie')
+        }
+      }
+    }
+
     return (
       <SheetContent className="sm:max-w-[640px] overflow-y-auto">
         <SheetHeader>
@@ -332,8 +348,48 @@ export default function OrdersPage() {
             <p className="text-2xl font-bold">{formatCurrency(order.total_amount)}</p>
           </div>
 
+          {/* Payment Link Section */}
+          {(order.status === 'draft' || order.status === 'pending_payment') && (
+            <>
+              <Separator />
+              <div className="space-y-3">
+                <h4 className="text-sm font-semibold flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" />
+                  Paiement Stripe
+                </h4>
+
+                {order.payment_link ? (
+                  <Card className="p-4">
+                    <div className="space-y-3">
+                      <p className="text-sm text-muted-foreground">Lien de paiement créé</p>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={copyPaymentLink} className="flex-1">
+                          <Copy className="h-4 w-4 mr-2" />
+                          Copier le lien
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => window.open(order.payment_link!, '_blank')}>
+                          <ExternalLink className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                ) : (
+                  <CreatePaymentLinkButton
+                    orderId={order.id}
+                    orderNumber={order.order_number}
+                    variant="default"
+                    size="default"
+                    showDropdown={true}
+                  />
+                )}
+              </div>
+            </>
+          )}
+
           {/* Actions */}
-          <div className="space-y-2 pt-4">
+          <Separator />
+          <div className="space-y-2">
+            <h4 className="text-sm font-semibold">Actions sur la commande</h4>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => updateOrderStatus(order.id, 'processing')}>
                 Marquer en cours
@@ -431,6 +487,22 @@ export default function OrdersPage() {
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            {(row.original.status === 'draft' || row.original.status === 'pending_payment') && !row.original.payment_link && (
+              <>
+                <DropdownMenuItem asChild>
+                  <div className="w-full">
+                    <CreatePaymentLinkButton
+                      orderId={row.original.id}
+                      orderNumber={row.original.order_number}
+                      variant="ghost"
+                      size="sm"
+                      showDropdown={false}
+                    />
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem onClick={() => updateOrderStatus(row.original.id, 'processing')}>Marquer en cours</DropdownMenuItem>
             <DropdownMenuItem onClick={() => updateOrderStatus(row.original.id, 'shipped')}>Marquer expédiée</DropdownMenuItem>
             <DropdownMenuItem onClick={() => updateOrderStatus(row.original.id, 'delivered')}>Marquer livrée</DropdownMenuItem>
